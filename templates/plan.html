@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% block title %}{{ plan.name }}{% endblock %}
+{% block content %}
+{% set field = 'w-full rounded-lg border border-paper-line bg-white px-3 py-2' %}
+{% set card = 'bg-paper-card border border-paper-line rounded-xl p-5' %}
+{% set secondary = 'px-3 py-2 rounded-lg border border-paper-line bg-paper-card hover:border-ink-faint text-sm' %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
+    <p class="text-sm text-ink-faint">Your own plan</p>
+    <h1 class="text-2xl font-bold tracking-tight mt-0.5 break-words">{{ plan.name }}</h1>
+    <p class="mt-3 text-ink-soft max-w-3xl leading-relaxed">
+        List each activity and the options you could choose for it. The planner picks one option per
+        activity so that nothing overlaps. If an option meets more than once a week, add a row for
+        each meeting with the same option name.
+    </p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <p role="{{ 'alert' if category == 'error' else 'status' }}" class="mt-4 text-sm rounded-lg px-4 py-3 border {{ 'bg-red-50 border-red-200 text-red-800' if category == 'error' else 'bg-accent-soft border-accent/20 text-accent-dark' }}">{{ message }}</p>
+    {% endfor %}
+    {% endwith %}
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
+        <div class="min-w-0 space-y-6">
+            <form method="post" class="{{ card }}">
+                <h2 class="font-semibold">Add an option</h2>
+                <input type="hidden" name="action" value="add">
+                <div class="mt-3 grid gap-3 sm:grid-cols-6 text-sm">
+                    <label class="sm:col-span-2"><span class="block font-medium mb-1">Activity</span>
+                        <input name="activity" list="activities" required maxlength="60" value="{{ draft.activity }}" placeholder="e.g. Gym" class="{{ field }}"></label>
+                    <label class="sm:col-span-2"><span class="block font-medium mb-1">Option <span class="font-normal text-ink-faint">(optional)</span></span>
+                        <input name="option" maxlength="60" value="{{ draft.option }}" placeholder="e.g. Mornings" class="{{ field }}"></label>
+                    <label class="sm:col-span-2"><span class="block font-medium mb-1">Place <span class="font-normal text-ink-faint">(optional)</span></span>
+                        <input name="place" maxlength="60" value="{{ draft.place }}" class="{{ field }}"></label>
+                    <label class="sm:col-span-2"><span class="block font-medium mb-1">Day</span>
+                        <select name="day" class="{{ field }}">{% for d in week %}<option {{ 'selected' if d == draft.day }}>{{ d }}</option>{% endfor %}</select></label>
+                    <label class="sm:col-span-2"><span class="block font-medium mb-1">Starts</span>
+                        <input type="time" step="300" name="start" required value="{{ draft.start or '09:00' }}" class="{{ field }}"></label>
+                    <label class="sm:col-span-2"><span class="block font-medium mb-1">Ends</span>
+                        <input type="time" step="300" name="end" required value="{{ draft.end or '10:00' }}" class="{{ field }}"></label>
+                </div>
+                <datalist id="activities">{% for name in activities %}<option value="{{ name }}">{% endfor %}</datalist>
+                <button type="submit" class="mt-4 bg-accent text-white px-5 py-2.5 rounded-lg font-medium hover:bg-accent-dark">Add option</button>
+            </form>
+
+            <section class="bg-paper-card border border-paper-line rounded-xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                    <h2 class="font-semibold">Activities <span class="font-normal text-ink-faint">({{ activities|length }})</span></h2>
+                    {% if plan.rows %}
+                    <div class="flex items-center gap-4 text-sm">
+                        <a href="{{ url_for('plan_csv') }}" class="text-accent hover:text-accent-dark">Download CSV</a>
+                        <form method="post" onsubmit="return confirm('Remove every activity from this plan?')">
+                            <input type="hidden" name="action" value="clear">
+                            <button type="submit" class="text-ink-faint hover:text-red-700">Remove all</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if activities %}
+                <ul class="divide-y divide-paper-line border-t border-paper-line">
+                    {% for name, options in activities.items() %}
+                    <li class="px-5 py-3">
+                        <p class="font-medium flex items-center gap-2 min-w-0"><span class="chip tone-{{ name|tone }} w-1 h-4 rounded-sm shrink-0" aria-hidden="true"></span><span class="break-words min-w-0">{{ name }}</span></p>
+                        <ul class="mt-2 grid gap-2 sm:grid-cols-2">
+                            {% for option, meetings in options.items() %}
+                            <li class="flex items-center justify-between gap-2 rounded-lg border border-paper-line pl-3 pr-1 py-2">
+                                <div class="min-w-0 text-sm">
+                                    <p class="truncate" title="{{ option }}">{{ option }}</p>
+                                    <p class="font-mono text-xs text-ink-soft">{% for m in meetings %}{{ m.day[:3] }} {{ m.start }}-{{ m.end }}{{ ', ' if not loop.last }}{% endfor %}</p>
+                                </div>
+                                <form method="post">
+                                    <input type="hidden" name="action" value="remove">
+                                    <input type="hidden" name="activity" value="{{ name }}"><input type="hidden" name="option" value="{{ option }}">
+                                    <button type="submit" aria-label="Remove {{ name }}, {{ option }}" class="p-2.5 rounded hover:bg-paper">
+                                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.6"/></svg>
+                                    </button>
+                                </form>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="px-5 pb-4 text-sm text-ink-soft">Nothing here yet. Add an option above, paste a CSV, or load an example.</p>
+                {% endif %}
+            </section>
+
+            <section class="{{ card }}">
+                <h2 class="font-semibold">Import a CSV</h2>
+                <p class="text-sm text-ink-soft mt-1">Columns: <span class="font-mono text-xs">activity, option, day, start, end, place</span>. Option and place can be empty. <a href="{{ url_for('plan_csv', template=1) }}" class="text-accent underline underline-offset-2">Get a template</a></p>
+                <form method="post" enctype="multipart/form-data" class="mt-3 space-y-3 text-sm">
+                    <input type="hidden" name="action" value="import">
+                    <label class="block"><span class="block font-medium mb-1">File</span>
+                        <input type="file" name="file" accept=".csv,text/csv" class="block w-full text-sm"></label>
+                    <label class="block"><span class="block font-medium mb-1">Or paste it</span>
+                        <textarea name="csv" rows="5" spellcheck="false" placeholder="activity,option,day,start,end,place" class="{{ field }} font-mono text-xs">{{ draft.csv }}</textarea></label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="replace" value="1" class="rounded"> Replace what's in the plan</label>
+                    <button type="submit" class="{{ secondary }}">Import</button>
+                </form>
+            </section>
+        </div>
+
+        <aside class="space-y-4">
+            <section class="{{ card }}">
+                <a {% if activities %}href="{{ url_for('schedule') }}"{% endif %} class="block text-center py-2.5 rounded-lg font-medium {{ 'bg-accent text-white hover:bg-accent-dark' if activities else 'bg-paper-line text-ink-soft' }}" {% if not activities %}aria-disabled="true"{% endif %}>Continue to the planner</a>
+                {% if not activities %}<p class="text-xs text-ink-soft mt-2">Add at least one activity first.</p>{% endif %}
+            </section>
+
+            <form method="post" class="{{ card }} space-y-3 text-sm">
+                <h2 class="font-semibold text-base">Plan settings</h2>
+                <input type="hidden" name="action" value="settings">
+                <label class="block"><span class="block font-medium mb-1">Name</span>
+                    <input name="name" required maxlength="60" value="{{ plan.name }}" class="{{ field }}"></label>
+                <fieldset><legend class="font-medium mb-1">Days</legend>
+                    <div class="grid grid-cols-4 gap-x-3 gap-y-2">{% for d in week %}<label class="flex items-center gap-1.5"><input type="checkbox" name="days" value="{{ d }}" {{ 'checked' if d in plan.days }} class="rounded"> <abbr title="{{ d }}" class="no-underline">{{ d[:3] }}</abbr></label>{% endfor %}</div>
+                </fieldset>
+                <div class="grid grid-cols-3 gap-2">
+                    <label><span class="block font-medium mb-1">From</span><select name="start" class="{{ field }}">{% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if h == plan.start }}>{{ '%02d:00'|format(h) }}</option>{% endfor %}</select></label>
+                    <label><span class="block font-medium mb-1">To</span><select name="end" class="{{ field }}">{% for h in range(1, 25) %}<option value="{{ h }}" {{ 'selected' if h == plan.end }}>{{ '%02d:00'|format(h) }}</option>{% endfor %}</select></label>
+                    <label><span class="block font-medium mb-1">Step</span><select name="slot" class="{{ field }}">{% for s in slot_lengths %}<option value="{{ s }}" {{ 'selected' if s == plan.slot }}>{{ s }} min</option>{% endfor %}</select></label>
+                </div>
+                <p class="text-xs text-ink-soft">The grid grows on its own to fit options outside these hours or days.</p>
+                <fieldset class="border-t border-paper-line pt-3"><legend class="sr-only">Calendar export</legend>
+                    <p class="font-medium mb-1">Calendar export</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label><span class="block text-ink-soft mb-1">First day</span><input type="date" name="term_start" required value="{{ plan.term_start }}" class="{{ field }}"></label>
+                        <label><span class="block text-ink-soft mb-1">Last day</span><input type="date" name="term_end" required value="{{ plan.term_end }}" class="{{ field }}"></label>
+                    </div>
+                    <label class="block mt-2"><span class="block text-ink-soft mb-1">UTC offset, hours</span><input type="number" name="utc" required step="0.25" min="-12" max="14" value="{{ plan.utc }}" class="{{ field }}" {{ 'data-detect' if not plan.get('saved') }}></label>
+                    <p class="text-xs text-ink-soft mt-1">One fixed offset for the whole range; it doesn't follow clock changes.</p>
+                </fieldset>
+                <button type="submit" class="{{ secondary }} w-full">Save settings</button>
+            </form>
+
+            <section class="{{ card }} text-sm">
+                <h2 class="font-semibold text-base">Start from an example</h2>
+                <p class="text-ink-soft mt-1">Replaces this plan.</p>
+                <form method="post" class="mt-3 flex flex-wrap gap-2" {% if activities %}onsubmit="return confirm('Replace your current plan with the example?')"{% endif %}>
+                    <input type="hidden" name="action" value="sample">
+                    {% for key, sample in samples.items() %}<button type="submit" name="sample" value="{{ key }}" class="{{ secondary }}">{{ sample[0] }}</button>{% endfor %}
+                </form>
+            </section>
+            <p class="text-xs text-ink-soft px-1">Your plan stays in this browser session only. Download the CSV to keep it.</p>
+        </aside>
+    </div>
+</div>
+<script>
+    // Offer the visitor's own offset until they save one.
+    document.querySelectorAll('input[data-detect]').forEach(el => { el.value = -new Date().getTimezoneOffset() / 60; });
+</script>
+{% endblock %}

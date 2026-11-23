@@ -8,10 +8,10 @@
 
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-            <p class="text-sm text-ink-faint">{{ program_name }} · <a href="{{ url_for('select_program') }}" hx-boost="false" class="underline decoration-paper-line underline-offset-2 hover:text-ink">change</a></p>
+            <p class="text-sm text-ink-faint">{{ program_name }} · <a href="{{ url_for('plan' if custom else 'select_program') }}" hx-boost="false" class="underline decoration-paper-line underline-offset-2 hover:text-ink">{{ 'edit' if custom else 'change' }}</a></p>
             <h1 class="text-2xl font-bold tracking-tight mt-0.5">
-                {% if current_step == 1 %}When can't you be on campus?
-                {% elif current_step == 2 %}Choose your core sections
+                {% if current_step == 1 %}{{ L.busy_title }}
+                {% elif current_step == 2 %}{{ L.core_title }}
                 {% elif current_step == 3 %}Choose electives
                 {% else %}Choose NS electives{% endif %}
             </h1>
@@ -33,9 +33,9 @@
 
     <p class="mt-3 text-ink-soft max-w-3xl leading-relaxed">
         {% if current_step == 1 %}
-        Click any hour you can't attend. Sections that meet during a blocked hour are left out of every timetable. Skip this if you're free all week.
+        Click any time you can't make. {{ L.options|capitalize }} that overlap a blocked time are left out of every timetable. Skip this if you're free all week.
         {% elif current_step == 2 %}
-        Click a section to lock it in. Courses you don't pick are still in every timetable, filled with whichever section fits, so only pick the ones you've decided on.
+        Click {{ 'an option' if custom else 'a section' }} to lock it in. {{ L['items']|capitalize }} you don't pick for are still in every timetable, filled with whichever {{ L.option }} fits, so only pick the ones you've decided on.
         {% elif pool_need %}
         Your semester needs <strong class="text-ink">{{ pool_need }}</strong> {{ 'course' if pool_need == 1 else 'courses' }} from this list.
         Pick {{ pool_need }} to lock them in, pick more to give the planner a shortlist, or pick none and let it choose from all of them.
@@ -100,7 +100,7 @@
                                     </div>
                                     {% endfor %}
                                     {% set open_here = here|rejectattr('id', 'in', picked_ids)|rejectattr('id', 'in', unavailable_ids)|list %}
-                                    {% if open_here %}<p class="px-1 text-[11px] text-ink-faint">{{ open_here|length }} {{ 'section' if open_here|length == 1 else 'sections' }}</p>{% endif %}
+                                    {% if open_here %}<p class="px-1 text-[11px] text-ink-faint">{{ open_here|length }} {{ L.option if open_here|length == 1 else L.options }}</p>{% endif %}
                                     {% else %}
                                     {% for course in cells[slot][day] %}
                                     {% set picked = course.id in picked_ids %}
@@ -136,9 +136,9 @@
                   hx-get="{{ url_for('schedule') }}" hx-trigger="input changed delay:300ms from:#course-search, submit"
                   hx-push-url="true" class="bg-paper-card border border-paper-line rounded-xl p-4">
                 <input type="hidden" name="step" value="{{ current_step }}">
-                <label for="course-search" class="block font-semibold">Find a course</label>
-                <p class="text-xs text-ink-faint mt-0.5 mb-2">{{ section_total }} courses are offered in this pool. Search by course name or instructor; the grid above shows how many open sections meet in each block.</p>
-                <input id="course-search" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="e.g. Physics, Statistics"
+                <label for="course-search" class="block font-semibold">Find {{ 'an activity' if custom else 'a course' }}</label>
+                <p class="text-xs text-ink-faint mt-0.5 mb-2">{{ section_total }} {{ L['items'] }} to choose from. Search by {{ L.item }} or {{ L.option_by }}; the grid above shows how many open {{ L.options }} fall in each block.</p>
+                <input id="course-search" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="{{ '' if custom else 'e.g. Physics, Statistics' }}"
                        class="w-full rounded-lg border border-paper-line bg-white px-3 py-2">
                 <p class="text-xs text-ink-faint mt-2" aria-live="polite">
                     {% if query %}{{ match_count }} {{ 'match' if match_count == 1 else 'matches' }}{% if match_count > sections|length %}, showing the first {{ sections|length }}{% endif %}.
@@ -149,7 +149,7 @@
 
             {% if current_step > 1 and sections %}
             <details class="bg-paper-card border border-paper-line rounded-xl" {{ 'open' if current_step > 2 }}>
-                <summary class="cursor-pointer px-4 py-3 font-medium">{% if dense %}Matching courses{% else %}All {{ sections|length }} courses as a list{% endif %}</summary>
+                <summary class="cursor-pointer px-4 py-3 font-medium">{% if dense %}Matching {{ L['items'] }}{% else %}All {{ sections|length }} {{ L['items'] }} as a list{% endif %}</summary>
                 <ul class="divide-y divide-paper-line border-t border-paper-line">
                     {% for name, by_id in sections.items() %}
                     <li class="px-4 py-3">
@@ -182,21 +182,21 @@
                 </ul>
             </details>
             {% elif current_step > 1 and query %}
-            <p class="text-sm text-ink-faint">No course or instructor matches "{{ query }}".</p>
+            <p class="text-sm text-ink-faint">No {{ L.item }} or {{ L.option_by }} matches "{{ query }}".</p>
             {% elif current_step > 1 %}
-            <p class="text-sm text-ink-faint">No sections are offered for this step.</p>
+            <p class="text-sm text-ink-faint">No {{ L.options }} are offered for this step.</p>
             {% endif %}
         </div>
 
         <aside class="space-y-4 lg:sticky lg:top-4" aria-label="Your plan">
             <section class="bg-paper-card border border-paper-line rounded-xl p-4">
-                <h2 class="font-semibold">Your semester</h2>
+                <h2 class="font-semibold">{{ L.mine }}</h2>
                 {% set picked_names = picks|map(attribute='name')|list %}
                 <ul class="mt-3 space-y-1.5 text-sm">
                     {% for name in core_names %}
                     <li class="flex items-center justify-between gap-2">
                         <span class="truncate">{{ name }}</span>
-                        <span class="text-xs whitespace-nowrap {{ 'text-ink font-medium' if name in picked_names else 'text-ink-faint' }}">{{ 'locked' if name in picked_names else 'any section' }}</span>
+                        <span class="text-xs whitespace-nowrap {{ 'text-ink font-medium' if name in picked_names else 'text-ink-faint' }}">{{ 'locked' if name in picked_names else 'any ' ~ L.option }}</span>
                     </li>
                     {% endfor %}
                     {% for pool_name, need in requirements.items() %}
@@ -225,7 +225,7 @@
 
             <section class="bg-paper-card border border-paper-line rounded-xl p-4">
                 <div class="flex items-center justify-between">
-                    <h2 class="font-semibold">Picked sections <span class="font-normal text-ink-faint">({{ picks|length }})</span></h2>
+                    <h2 class="font-semibold">Picked {{ L.options }} <span class="font-normal text-ink-faint">({{ picks|length }})</span></h2>
                     {% if picks %}
                     <form method="post" action="{{ url_for('clear_constraints') }}">
                         <input type="hidden" name="step" value="{{ current_step }}">
@@ -251,7 +251,7 @@
                     {% endfor %}
                 </ul>
                 {% else %}
-                <p class="mt-2 text-sm text-ink-faint">None yet. That's fine: the planner will consider every section.</p>
+                <p class="mt-2 text-sm text-ink-faint">None yet. That's fine: the planner will consider every {{ L.option }}.</p>
                 {% endif %}
             </section>
 
@@ -281,7 +281,7 @@
                     </button>
                     <span>
                         <span id="partial-label" class="font-medium">Also show partial timetables</span>
-                        <span class="block text-ink-faint text-xs mt-0.5">Ones that leave a course out. They're shown anyway if nothing complete fits.</span>
+                        <span class="block text-ink-faint text-xs mt-0.5">Ones that leave {{ 'an activity' if custom else 'a course' }} out. They're shown anyway if nothing complete fits.</span>
                     </span>
                 </form>
 

@@ -17,27 +17,27 @@
     </div>
 
     {% if not solved %}
-    <p class="mt-3 text-ink-soft">Block your busy hours and pick sections in the planner, then press <strong>Find timetables</strong>.</p>
+    <p class="mt-3 text-ink-soft">Block your busy hours and pick {{ L.options }} in the planner, then press <strong>Find timetables</strong>.</p>
     <a href="{{ url_for('schedule') }}" class="inline-block mt-5 bg-accent text-white px-5 py-2.5 rounded-lg font-medium hover:bg-accent-dark">Open the planner</a>
     {% else %}
 
     {% if auto_partial_fallback %}
     <p role="status" class="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        No complete timetable fits your blocked hours and picks, so these leave out the fewest courses possible. Each one lists what's missing.
+        No complete timetable fits your blocked hours and picks, so these leave out the fewest {{ L['items'] }} possible. Each one lists what's missing.
     </p>
     {% endif %}
     {% if limit_reached %}
     <p role="status" class="mt-4 rounded-lg border border-paper-line bg-paper-card px-4 py-3 text-sm text-ink-soft">
-        Showing the best {{ max_schedules }}. More timetables fit; lock in a few sections or block hours to narrow it down.
+        Showing the best {{ max_schedules }}. More timetables fit; lock in a few {{ L.options }} or block hours to narrow it down.
     </p>
     {% endif %}
 
     {% if not total and not filter_empty %}
     <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-900 max-w-3xl">
-        <p>No combination of sections fits. Usually that's because:</p>
+        <p>No combination of {{ L.options }} fits. Usually that's because:</p>
         <ul class="list-disc pl-5 mt-2 space-y-1">
-            <li>two picked sections meet at the same time,</li>
-            <li>a blocked hour rules out every section of a course, or</li>
+            <li>two picked {{ L.options }} meet at the same time,</li>
+            <li>a blocked hour rules out every {{ L.option }} of {{ 'an activity' if custom else 'a course' }}, or</li>
             <li>partial timetables are switched off and no complete one exists.</li>
         </ul>
         <a href="{{ url_for('schedule') }}" class="inline-block mt-4 font-medium underline underline-offset-2">Adjust your plan</a>
@@ -53,7 +53,7 @@
               hx-swap="outerHTML" hx-push-url="true" hx-trigger="change"
               class="bg-paper-card border border-paper-line rounded-xl p-4 space-y-5 text-sm lg:sticky lg:top-4">
             <fieldset>
-                <legend class="font-semibold mb-2">Days on campus</legend>
+                <legend class="font-semibold mb-2">{{ L.days }}</legend>
                 <div class="flex flex-wrap gap-1.5">
                     <label class="cursor-pointer">
                         <input type="radio" name="filter_days" value="" class="peer sr-only" {{ 'checked' if not current_filter_days }}>
@@ -77,7 +77,7 @@
             </div>
 
             <fieldset>
-                <legend class="font-semibold">Preferred instructors</legend>
+                <legend class="font-semibold">{{ L.preferred }}</legend>
                 <p class="text-xs text-ink-faint mt-0.5 mb-2">Timetables with your first choice rank above those with your second, and so on.</p>
                 {% set levels = [3, current_priorities|length + 1]|max %}
                 {% set levels = [levels, 8]|min %}
@@ -118,9 +118,9 @@
                     <div>
                         <h2 class="font-semibold">Option {{ page }} <span class="font-normal text-ink-faint">of {{ total }}</span></h2>
                         <p class="text-sm text-ink-soft">
-                            {{ current.num_days }} {{ 'day' if current.num_days == 1 else 'days' }} on campus ·
-                            {% if current.free_blocks %}{{ current.free_blocks }} free {{ 'block' if current.free_blocks == 1 else 'blocks' }} between classes{% else %}no gaps{% endif %} ·
-                            {{ current.count }} of {{ total_courses }} courses
+                            {{ current.num_days }} {{ 'day' if current.num_days == 1 else 'days' }}{{ L.on_days }} ·
+                            {% if current.free_blocks %}{{ current.free_blocks }} free {{ 'block' if current.free_blocks == 1 else 'blocks' }} between {{ L.between }}{% else %}no gaps{% endif %} ·
+                            {{ current.count }} of {{ total_courses }} {{ L['items'] }}
                         </p>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -168,9 +168,9 @@
 
                 <div class="border-t border-paper-line overflow-x-auto">
                     <table class="w-full text-sm">
-                        <caption class="sr-only">Option {{ page }}, class list</caption>
+                        <caption class="sr-only">Option {{ page }}, list</caption>
                         <thead class="text-left text-xs text-ink-faint">
-                            <tr><th class="px-4 py-2 font-medium">Day</th><th class="px-2 py-2 font-medium">Time</th><th class="px-2 py-2 font-medium">Course</th><th class="px-2 py-2 font-medium">Instructor</th><th class="px-2 py-2 font-medium">Room</th><th class="px-4 py-2 font-medium">Section</th></tr>
+                            <tr><th class="px-4 py-2 font-medium">Day</th><th class="px-2 py-2 font-medium">Time</th><th class="px-2 py-2 font-medium">{{ L.item|capitalize }}</th><th class="px-2 py-2 font-medium">{{ L.option_by|capitalize }}</th><th class="px-2 py-2 font-medium">{{ L.place|capitalize }}</th>{% if not custom %}<th class="px-4 py-2 font-medium">Section</th>{% endif %}</tr>
                         </thead>
                         <tbody>
                             {% for c in current.flat_courses %}
@@ -180,7 +180,7 @@
                                 <td class="px-2 py-2">{{ c.name }}</td>
                                 <td class="px-2 py-2">{{ c.instructor }}</td>
                                 <td class="px-2 py-2">{{ c.room or '—' }}</td>
-                                <td class="px-4 py-2 font-mono text-xs">{{ c.id }}</td>
+                                {% if not custom %}<td class="px-4 py-2 font-mono text-xs">{{ c.id }}</td>{% endif %}
                             </tr>
                             {% endfor %}
                         </tbody>

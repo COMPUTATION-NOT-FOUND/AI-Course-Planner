@@ -234,7 +234,7 @@ class ScheduleSolver:
         empty = [v for v, d in self.domains.items() if not d]
         if empty:
             self.progress.append(
-                'No sections available for: %s' % ', '.join(sorted(empty)))
+                'Nothing available for: %s' % ', '.join(sorted(empty)))
             if not self.allow_partial:
                 self.progress.append(
                     'Cannot build a complete schedule while those are empty.')
@@ -249,10 +249,10 @@ class ScheduleSolver:
 
         best = self._best_count(self.time_limit / 2.0)
         if best <= 0:
-            self.progress.append('No course could be scheduled at all.')
+            self.progress.append('Nothing could be scheduled at all.')
             return []
         self.progress.append(
-            'Best achievable schedule holds %d of %d courses.' % (best, len(self.domains)))
+            'Best achievable schedule holds %d of %d required items.' % (best, len(self.domains)))
 
         remaining = self.time_limit - (time.time() - started)
         solutions = self._enumerate(extra_total=best, deadline=remaining)

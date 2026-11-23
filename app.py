@@ -1,5 +1,5 @@
 from flask import (Flask, Response, abort, flash, redirect, render_template, request,
-                   session, url_for)
+                   has_request_context, session, url_for)
 from flask_session import Session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -12,6 +12,8 @@ from datetime import date, datetime, timedelta, timezone
 import hmac
 import zlib
 import os
+import re
+import plans
 from cpsat_solver import ScheduleSolver, parse_slot
 
 # Pre-selected on the program picker. BSCS-7 is the semester this build targets.
@@ -27,8 +29,16 @@ DEFAULT_SLOTS = ['08:30-09:45', '10:00-11:15', '11:30-12:45', '13:00-14:15',
                  '14:30-15:45', '16:00-17:15', '17:30-18:45', '19:00-20:15']
 
 
+def current_plan():
+    """The visitor's custom plan, or None when they use the university timetable."""
+    return session.get('plan') if has_request_context() else None
+
+
 def load_grid_layout():
-    """The days and timetable columns to render, taken from config.json."""
+    """The days and timetable columns: the custom plan's, or those in config.json."""
+    plan = current_plan()
+    if plan:
+        return plans.grid(plan)
     try:
         with open('config.json', 'r') as f:
             config = json.load(f)
@@ -86,6 +96,8 @@ def overlaps_blocked(meetings, no_class):
 
 def load_program_requirements(program_name):
     """Elective pools a program needs, e.g. {'Elective': 2, 'NS-Elective': 1}."""
+    if current_plan():
+        return {}
     try:
         with open('program_requirements.json', 'r') as f:
             all_requirements = json.load(f)
@@ -96,7 +108,11 @@ def load_program_requirements(program_name):
 
 
 def load_term():
-    """Term dates for the calendar export. Edit config.json to match the academic calendar."""
+    """Dates for the calendar export: the custom plan's, or the term in config.json."""
+    plan = current_plan()
+    if plan:
+        return (date.fromisoformat(plan['term_start']), date.fromisoformat(plan['term_end']),
+                plan['utc'])
     try:
         with open('config.json', 'r') as f:
             term = json.load(f).get('term', {})
@@ -117,6 +133,8 @@ def course_tone(name):
 
 def display_name(var):
     """'Elective 2' -> 'Elective'; core course names pass through."""
+    if current_plan():
+        return var
     head, _, tail = (var or '').rpartition(' ')
     return head if head in ('Elective', 'NS-Elective') and tail.isdigit() else var
 
@@ -136,6 +154,7 @@ limiter = Limiter(
 # Configure Server-Side Session
 app.config["SESSION_TYPE"] = "filesystem"
 app.config["SESSION_PERMANENT"] = False
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max upload size
 Session(app)
 app.jinja_env.filters['tone'] = course_tone
@@ -164,6 +183,7 @@ def home():
     return render_template('home.html',
                            section_count=len({c.id for c in courses}),
                            program_count=len(programs),
+                           samples=plans.SAMPLES,
                            has_session=bool(session.get('program_name')))
 
 
@@ -516,6 +536,32 @@ class CourseDataLoader:
         return id_to_time
 
 
+class PlanLoader(CourseDataLoader):
+    """Serves a custom plan through the same interface as the timetable files.
+
+    An activity plays the part of a core course and an option the part of a section, with
+    the option's name in the instructor field.
+    """
+
+    def __init__(self, plan):
+        super().__init__([])
+        self.plan = plan
+
+    def load_courses(self):
+        return [Course(name=r['activity'], program='custom', instructor=r['option'],
+                       id=plans.option_id(r), room=r['place'], day=r['day'],
+                       time='%s-%s' % (r['start'], r['end']), comments='')
+                for r in self.plan['rows']]
+
+    def load_courses_by_program(self, program_name):
+        return self.load_courses()
+
+
+def get_loader(json_paths):
+    plan = current_plan()
+    return PlanLoader(plan) if plan else CourseDataLoader(json_paths)
+
+
 def normalize(s):
         return " ".join(s.strip().split())
 
@@ -586,6 +632,132 @@ STEPS = [
 ]
 
 
+CUSTOM_STEPS = [
+    {'n': 1, 'label': 'Block times', 'files': [], 'pool': None},
+    {'n': 2, 'label': 'Options', 'files': [], 'pool': 'core'},
+]
+
+UNIVERSITY_LABELS = {
+    'busy_title': "When can't you be on campus?",
+    'core_title': 'Choose your core sections',
+    'item': 'course', 'items': 'courses', 'option': 'section', 'options': 'sections',
+    'option_by': 'instructor', 'place': 'room',
+    'mine': 'Your semester', 'days': 'Days on campus', 'on_days': ' on campus',
+    'between': 'classes', 'preferred': 'Preferred instructors',
+}
+CUSTOM_LABELS = {
+    'busy_title': "When aren't you available?",
+    'core_title': 'Choose your options',
+    'item': 'activity', 'items': 'activities', 'option': 'option', 'options': 'options',
+    'option_by': 'option', 'place': 'place',
+    'mine': 'Your activities', 'days': 'Busy days', 'on_days': '',
+    'between': 'activities', 'preferred': 'Preferred options',
+}
+
+
+@app.context_processor
+def inject_mode():
+    plan = current_plan()
+    return {'L': CUSTOM_LABELS if plan else UNIVERSITY_LABELS, 'custom': bool(plan)}
+
+
+def forget_results():
+    for key in ('ac3_solutions', 'ac3_progress', 'solver_limit_reached', 'total_slots',
+                'required_vars', 'auto_partial_fallback'):
+        session.pop(key, None)
+
+
+def store_plan(plan):
+    """Saves an edited plan and drops whatever no longer matches it."""
+    rows_changed = plan['rows'] != session['plan']['rows']
+    session['plan'] = plan
+    session['program_name'] = plan['name']
+    if rows_changed:
+        picked = {c.id for c in get_constraints_from_session()}
+        save_constraints_to_session([c for c in PlanLoader(plan).load_courses() if c.id in picked])
+        forget_results()
+    blocked = get_no_class_constraints_from_session()
+    remapped = plans.remap_blocked(blocked, *plans.grid(plan))
+    if set(remapped) != set(blocked):
+        save_no_class_constraints_to_session(remapped)
+        forget_results()
+
+
+def start_plan(plan):
+    session.clear()
+    session['plan'] = plan
+    session['program_name'] = plan['name']
+
+
+@app.route('/plan/new', methods=['POST'])
+def new_plan():
+    key = request.form.get('sample', '')
+    start_plan(plans.sample_plan(key) if key in plans.SAMPLES else plans.new_plan())
+    return redirect(url_for('plan'))
+
+
+@app.route('/plan', methods=['GET', 'POST'])
+def plan():
+    current = current_plan()
+    if not current:
+        return redirect(url_for('home'))
+
+    draft = {}
+    if request.method == 'POST':
+        action = request.form.get('action')
+        try:
+            if action == 'add':
+                row = plans.make_row(request.form)
+                store_plan(dict(current, rows=plans.add_rows(current['rows'], [row])))
+                flash('Added %s.' % plans.option_id(row), 'ok')
+            elif action == 'import':
+                upload = request.files.get('file')
+                text = request.form.get('csv', '')
+                if upload and upload.filename:
+                    text = upload.read(plans.MAX_CSV_BYTES + 1).decode('utf-8-sig', 'replace')
+                rows = plans.parse_csv(text)
+                kept = [] if request.form.get('replace') else current['rows']
+                store_plan(dict(current, rows=plans.add_rows(kept, rows)))
+                flash('Imported %d %s.' % (len(rows), 'row' if len(rows) == 1 else 'rows'), 'ok')
+            elif action == 'remove':
+                wanted = (request.form.get('activity'), request.form.get('option'))
+                store_plan(dict(current, rows=[r for r in current['rows']
+                                               if (r['activity'], r['option']) != wanted]))
+            elif action == 'clear':
+                store_plan(dict(current, rows=[]))
+            elif action == 'settings':
+                updated = plans.update_settings(current, request.form, request.form.getlist('days'))
+                store_plan(dict(updated, saved=True))
+                flash('Settings saved.', 'ok')
+            elif action == 'sample' and request.form.get('sample') in plans.SAMPLES:
+                start_plan(plans.sample_plan(request.form['sample']))
+            return redirect(url_for('plan'))
+        except plans.PlanError as exc:
+            # Show the form again with what was typed.
+            flash(str(exc), 'error')
+            draft = request.form
+
+    current = current_plan()
+    activities = {}
+    for row in current['rows']:
+        activities.setdefault(row['activity'], {}).setdefault(row['option'], []).append(row)
+    return render_template('plan.html', plan=current, activities=activities, draft=draft,
+                           week=plans.WEEK, slot_lengths=plans.SLOT_LENGTHS, samples=plans.SAMPLES)
+
+
+@app.route('/plan.csv')
+def plan_csv():
+    current = current_plan()
+    if request.args.get('template'):
+        rows, name = plans.sample_plan('personal')['rows'], 'plan-template.csv'
+    elif current:
+        rows, name = current['rows'], 'plan.csv'
+    else:
+        return redirect(url_for('home'))
+    return Response(plans.to_csv(rows), mimetype='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename=' + name})
+
+
 DENSE_LIMIT = 40
 LIST_LIMIT = 30
 
@@ -596,14 +768,18 @@ def schedule():
     if not program_name:
         return redirect(url_for('select_program'))
 
+    steps = CUSTOM_STEPS if current_plan() else STEPS
+    if current_plan() and not current_plan()['rows']:
+        return redirect(url_for('plan'))
+
     try:
-        current_step = min(max(int(request.args.get('step', 1)), 1), len(STEPS))
+        current_step = min(max(int(request.args.get('step', 1)), 1), len(steps))
     except ValueError:
         current_step = 1
-    step = STEPS[current_step - 1]
+    step = steps[current_step - 1]
     target_program = program_name if step['pool'] == 'core' else step['pool']
 
-    course_loader = CourseDataLoader(step['files'])
+    course_loader = get_loader(step['files'])
     all_courses = course_loader.load_courses()
     constraints = get_constraints_from_session()
     no_class_constraints = get_no_class_constraints_from_session()
@@ -657,7 +833,7 @@ def schedule():
 
     picked_ids = {c.id for c in constraints}
     requirements = load_program_requirements(program_name)
-    core_names = sorted({c.name for c in CourseDataLoader(['program_core.json'])
+    core_names = sorted({c.name for c in get_loader(['program_core.json'])
                          .load_courses_by_program(program_name)})
 
     # Picks that meet at the same time as another pick can never share a schedule.
@@ -701,10 +877,10 @@ def schedule():
         query=query,
         match_count=match_count,
         program_name=program_name,
-        steps=STEPS,
+        steps=steps,
         step=step,
         current_step=current_step,
-        total_steps=len(STEPS),
+        total_steps=len(steps),
         days=days,
         grid_slots=grid_slots,
         cells=cells,
@@ -740,7 +916,7 @@ def ac3_schedule():
     if not program_name:
         return redirect(url_for('select_program'))
 
-    course_loader = CourseDataLoader(['program_core.json', 'electives.json', 'ns_electives.json'])
+    course_loader = get_loader(['program_core.json', 'electives.json', 'ns_electives.json'])
     session_course_constraints = get_constraints_from_session() 
     session_no_class = get_no_class_constraints_from_session()
     
@@ -903,7 +1079,7 @@ def get_processed_schedules(solutions, program_name, args):
     # Retrieve dynamic priorities (Max 20 to prevent abuse)
     priority_instructors = read_priorities(args)
 
-    course_loader = CourseDataLoader(['program_core.json', 'electives.json', 'ns_electives.json'])
+    course_loader = get_loader(['program_core.json', 'electives.json', 'ns_electives.json'])
     course_id_mapping = course_loader.get_course_id_constraint_mapping()
     
     # How many courses a complete schedule holds: one per requirement slot.
@@ -1118,11 +1294,14 @@ def export_schedules():
 
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(['Rank', 'Schedule', 'Day', 'Time', 'Course', 'Instructor', 'Room', 'Section ID'])
+    custom = bool(current_plan())
+    writer.writerow(['Rank', 'Schedule', 'Day', 'Time']
+                    + (['Activity', 'Option', 'Place'] if custom
+                       else ['Course', 'Instructor', 'Room', 'Section ID']))
     for rank, item in enumerate(pick_schedules(request.args), start=1):
         for c in item['flat_courses']:
             writer.writerow([rank, item['schedule_index'], c['day'], c['time'], c['name'],
-                             c['instructor'], c['room'], c['id']])
+                             c['instructor'], c['room']] + ([] if custom else [c['id']]))
 
     return Response(out.getvalue(), mimetype='text/csv',
                     headers={"Content-Disposition": "attachment; filename=schedules.csv"})
@@ -1147,7 +1326,7 @@ def export_ics():
     until = datetime.combine(term_end, datetime.max.time().replace(microsecond=0), local)
     until = until.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
 
-    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//IBA Course Planner//EN',
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Timetable Planner//EN',
              'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
     for n, c in enumerate(item['flat_courses']):
         parsed = parse_slot('%s %s' % (c['day'], c['time']))
@@ -1156,18 +1335,23 @@ def export_ics():
         _, start_min, end_min = parsed
         weekday = DAY_ORDER.get(c['day'], 1) - 1
         first = term_start + timedelta(days=(weekday - term_start.weekday()) % 7)
+        if first > term_end:
+            continue
         begin = datetime.combine(first, datetime.min.time(), local) + timedelta(minutes=start_min)
         finish = datetime.combine(first, datetime.min.time(), local) + timedelta(minutes=end_min)
         fmt = lambda d: d.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         lines += ['BEGIN:VEVENT',
-                  'UID:%s-%d-%d@course-planner' % (c['id'], item['schedule_index'], n),
+                  'UID:%s-%d-%d@course-planner' % (re.sub(r'[^A-Za-z0-9]+', '-', c['id']),
+                                                          item['schedule_index'], n),
                   'DTSTAMP:' + stamp,
                   'DTSTART:' + fmt(begin),
                   'DTEND:' + fmt(finish),
                   'RRULE:FREQ=WEEKLY;UNTIL=' + until,
                   'SUMMARY:' + ics_escape(c['name']),
                   'LOCATION:' + ics_escape(c['room']),
-                  'DESCRIPTION:' + ics_escape('%s - section %s' % (c['instructor'], c['id'])),
+                  'DESCRIPTION:' + ics_escape(
+                      c['instructor'] if current_plan()
+                      else '%s - section %s' % (c['instructor'], c['id'])),
                   'END:VEVENT']
     lines.append('END:VCALENDAR')
 
