@@ -16,7 +16,6 @@
                 Start your own plan <span aria-hidden="true">&rarr;</span>
             </button>
         </form>
-        <a href="{{ url_for('select_program') }}" class="inline-flex items-center px-5 py-2.5 rounded-lg font-medium border border-paper-line bg-paper-card hover:border-ink-faint">IBA Karachi, Fall 2026</a>
         {% if has_session %}
         <a href="{{ url_for('plan' if custom else 'schedule') }}" class="inline-flex items-center px-5 py-2.5 rounded-lg font-medium border border-paper-line bg-paper-card hover:border-ink-faint">
             Continue where you left off
@@ -26,10 +25,11 @@
     <form method="post" action="{{ url_for('new_plan') }}" class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-soft" {% if has_session %}onsubmit="return confirm('Load the example? It replaces the plan you have open.')"{% endif %}>
         <span>Or try an example:</span>
         {% for key, sample in samples.items() %}<button type="submit" name="sample" value="{{ key }}" class="text-accent underline underline-offset-2 hover:text-accent-dark">{{ sample[0] }}</button>{% endfor %}
+        <a href="{{ url_for('select_program') }}" class="text-accent underline underline-offset-2 hover:text-accent-dark">a full university timetable ({{ section_count }} real sections)</a>
     </form>
     <dl class="mt-10 flex flex-wrap gap-x-10 gap-y-4 text-sm">
-        <div><dt class="text-ink-faint">University sections built in</dt><dd class="text-2xl font-semibold mt-0.5">{{ section_count }}</dd></div>
-        <div><dt class="text-ink-faint">Programs built in</dt><dd class="text-2xl font-semibold mt-0.5">{{ program_count }}</dd></div>
+        <div><dt class="text-ink-faint">Works for</dt><dd class="text-2xl font-semibold mt-0.5">any weekly plan</dd></div>
+        <div><dt class="text-ink-faint">Bring your own data</dt><dd class="text-2xl font-semibold mt-0.5">type it or import CSV</dd></div>
         <div><dt class="text-ink-faint">Timetables shown per search</dt><dd class="text-2xl font-semibold mt-0.5">up to 500</dd></div>
     </dl>
 </section>
@@ -54,7 +54,7 @@
         </li>
     </ol>
     <p class="mt-6 text-sm text-ink-soft leading-relaxed max-w-3xl">
-        Under the hood each activity or required course is a variable whose values are its open options, and
+        Under the hood each activity is a variable whose values are its open options, and
         Google's OR-Tools CP-SAT solver enumerates the assignments with no two meetings overlapping.
         If nothing complete fits, it falls back to the timetables that drop the fewest of them and
         tells you which ones are missing.
