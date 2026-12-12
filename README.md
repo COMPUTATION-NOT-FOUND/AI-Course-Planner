@@ -7,7 +7,7 @@ OR-Tools CP-SAT and ranks the results by number of days, gaps, or preferred opti
 
 The Fall 2026 timetable of IBA Karachi is built in as a ready-made university example.
 
-**Live demo:** _add the Render URL after the first deploy_
+**Live demo:** <https://ai-scheduler-yp02.onrender.com> (free hosting: the first load can take ~30 s while it wakes up)
 
 > **AI disclosure.** AI assistants (Claude, by Anthropic) wrote or heavily refactored large parts
 > of this project, then the author reviewed it. That covers the CP-SAT model, the Flask routes,
