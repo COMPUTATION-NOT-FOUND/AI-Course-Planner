@@ -696,6 +696,34 @@ def new_plan():
     return redirect(url_for('plan'))
 
 
+@app.route('/demo/university', methods=['GET', 'POST'])
+def demo_university():
+    """One-click demo: loads the default IBA Fall 2026 program with a realistic busy block and solves immediately."""
+    course_loader = CourseDataLoader(['program_core.json'])
+    available_programs = sorted(list(course_loader.get_available_programs()))
+    program = DEFAULT_PROGRAM if DEFAULT_PROGRAM in available_programs else (available_programs[0] if available_programs else DEFAULT_PROGRAM)
+    session.clear()
+    session['program_name'] = program
+    # Pre-block Friday afternoon so visitors immediately see busy-time constraints in action
+    save_no_class_constraints_to_session([
+        ('Friday', '13:00-14:15'),
+        ('Friday', '14:30-15:45'),
+    ])
+    flash(f'Demo loaded: {program} (IBA Karachi, Fall 2026) with Friday afternoon blocked. Use "back to the planner" to change courses, busy hours, or program.', 'ok')
+    return redirect(url_for('ac3_schedule'))
+
+
+@app.route('/demo/sample/<key>', methods=['GET', 'POST'])
+def demo_sample(key):
+    """One-click demo for a custom weekly plan sample: loads it and immediately solves clash-free timetables."""
+    if key not in plans.SAMPLES:
+        abort(404)
+    sample = plans.sample_plan(key)
+    start_plan(sample)
+    flash(f'Demo loaded: "{sample["name"]}" sample plan solved with CP-SAT. Click "back to the planner" to block hours or edit activities.', 'ok')
+    return redirect(url_for('ac3_schedule'))
+
+
 @app.route('/plan', methods=['GET', 'POST'])
 def plan():
     current = current_plan()

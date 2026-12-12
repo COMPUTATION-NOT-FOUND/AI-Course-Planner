@@ -62,6 +62,7 @@
                 Timetable Planner
             </a>
             <nav class="flex items-center sm:gap-1 text-sm">
+                <a href="{{ url_for('select_program') }}" class="px-2 sm:px-3 py-1.5 rounded-md text-ink-soft hover:bg-paper hover:text-ink">University Picker</a>
                 {% if session.get('program_name') %}
                 {% if custom %}<a href="{{ url_for('plan') }}" class="px-2 sm:px-3 py-1.5 rounded-md text-ink-soft hover:bg-paper hover:text-ink">Plan</a>{% endif %}
                 <a href="{{ url_for('schedule') }}" class="px-2 sm:px-3 py-1.5 rounded-md text-ink-soft hover:bg-paper hover:text-ink">Planner</a>
@@ -80,8 +81,8 @@
 
     <footer class="border-t border-paper-line mt-16">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-xs text-ink-faint leading-relaxed space-y-1">
-            {% if not custom %}<p>You are viewing the university example (IBA Karachi, Fall 2026 sections). Confirm sections on the official portal before you register.</p>{% endif %}
-            <p><strong class="font-medium text-ink-soft">AI disclosure:</strong> much of this app's code, interface and documentation was written or refactored with AI assistants (Claude) and reviewed by the author. See the README for details.</p>
+            {% if not custom and session.get('program_name') %}<p>You are viewing the university example (IBA Karachi, Fall 2026 sections). Confirm sections on the official portal before you register.</p>{% endif %}
+            <p><strong class="font-medium text-ink-soft">AI disclosure:</strong> much of this app's code, interface and documentation was written or refactored with AI assistants and reviewed by the author. See the README for details.</p>
         </div>
     </footer>
 </body>

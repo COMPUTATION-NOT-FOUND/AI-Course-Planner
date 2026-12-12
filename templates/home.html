@@ -1,37 +1,91 @@
 {% extends 'base.html' %}
 {% block title %}Plan your week{% endblock %}
 {% block content %}
-<section class="max-w-5xl mx-auto px-4 sm:px-6 pt-14 pb-10">
+<section class="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-8">
+    <p class="font-mono text-xs uppercase tracking-wider text-accent font-medium mb-3">OR-Tools CP-SAT Constraint Solver</p>
     <h1 class="text-3xl sm:text-4xl font-bold tracking-tight max-w-2xl leading-tight">
         Every clash-free timetable for your week, in one go.
     </h1>
     <p class="mt-4 text-lg text-ink-soft max-w-2xl leading-relaxed">
-        Lessons, shifts, appointments or university courses: list the options for each one and
-        the hours you can't make. The planner searches every combination and ranks the timetables
-        that fit by fewest days, fewest gaps, or the options you prefer.
+        University courses, personal routines, or team shift rosters: list your options and the
+        hours you can't make. The solver enumerates every clash-free combination and ranks them
+        by fewest days, fewest gaps, or your preferred options.
     </p>
-    <div class="mt-8 flex flex-wrap gap-3">
+    <div class="mt-7 flex flex-wrap gap-3">
+        <a href="{{ url_for('demo_university') }}" class="inline-flex items-center gap-2 bg-accent text-white px-5 py-2.5 rounded-lg font-medium hover:bg-accent-dark shadow-sm">
+            Try instant demo (University BSCS-7) <span aria-hidden="true">&rarr;</span>
+        </a>
+        <a href="{{ url_for('select_program') }}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium border border-ink bg-paper-card text-ink hover:bg-paper">
+            University course picker ({{ section_count }} sections)
+        </a>
         <form method="post" action="{{ url_for('new_plan') }}" {% if has_session %}onsubmit="return confirm('Start a new plan? It replaces the one you have open.')"{% endif %}>
-            <button type="submit" class="inline-flex items-center gap-2 bg-accent text-white px-5 py-2.5 rounded-lg font-medium hover:bg-accent-dark">
-                Start your own plan <span aria-hidden="true">&rarr;</span>
+            <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium border border-paper-line bg-paper-card text-ink-soft hover:border-ink-faint hover:text-ink">
+                Start blank / Import CSV
             </button>
         </form>
         {% if has_session %}
-        <a href="{{ url_for('plan' if custom else 'schedule') }}" class="inline-flex items-center px-5 py-2.5 rounded-lg font-medium border border-paper-line bg-paper-card hover:border-ink-faint">
-            Continue where you left off
+        <a href="{{ url_for('plan' if custom else 'schedule') }}" class="inline-flex items-center px-5 py-2.5 rounded-lg font-medium border border-accent/30 bg-accent-soft text-accent-dark hover:border-accent">
+            Resume current plan
         </a>
         {% endif %}
     </div>
-    <form method="post" action="{{ url_for('new_plan') }}" class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-soft" {% if has_session %}onsubmit="return confirm('Load the example? It replaces the plan you have open.')"{% endif %}>
-        <span>Or try an example:</span>
-        {% for key, sample in samples.items() %}<button type="submit" name="sample" value="{{ key }}" class="text-accent underline underline-offset-2 hover:text-accent-dark">{{ sample[0] }}</button>{% endfor %}
-        <a href="{{ url_for('select_program') }}" class="text-accent underline underline-offset-2 hover:text-accent-dark">a full university timetable ({{ section_count }} real sections)</a>
-    </form>
-    <dl class="mt-10 flex flex-wrap gap-x-10 gap-y-4 text-sm">
-        <div><dt class="text-ink-faint">Works for</dt><dd class="text-2xl font-semibold mt-0.5">any weekly plan</dd></div>
-        <div><dt class="text-ink-faint">Bring your own data</dt><dd class="text-2xl font-semibold mt-0.5">type it or import CSV</dd></div>
-        <div><dt class="text-ink-faint">Timetables shown per search</dt><dd class="text-2xl font-semibold mt-0.5">up to 500</dd></div>
-    </dl>
+</section>
+
+<section class="max-w-5xl mx-auto px-4 sm:px-6 pb-10">
+    <div class="flex items-baseline justify-between gap-4 mb-4">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-ink-faint">Ready-to-run demos</h2>
+        <span class="text-xs text-ink-faint">Click any sample to see the CP-SAT solver work with zero setup</span>
+    </div>
+    <div class="grid gap-4 md:grid-cols-3">
+        <article class="bg-paper-card border-2 border-accent/40 rounded-xl p-5 flex flex-col">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-accent-soft text-accent-dark font-medium">Featured · University</span>
+                <span class="font-mono text-xs text-ink-faint">{{ section_count }} sections</span>
+            </div>
+            <h3 class="font-semibold text-base mt-3">University Course Picker</h3>
+            <p class="text-sm text-ink-soft mt-1.5 leading-relaxed flex-1">
+                Real IBA Karachi Fall 2026 catalog across {{ program_count }} programs (core courses, electives, NS-electives, and instructor preferences).
+            </p>
+            <div class="mt-4 pt-3 border-t border-paper-line flex flex-wrap gap-2 text-sm">
+                <a href="{{ url_for('select_program') }}" class="flex-1 text-center bg-accent text-white px-3 py-2 rounded-lg font-medium hover:bg-accent-dark">Pick program</a>
+                <a href="{{ url_for('demo_university') }}" class="px-3 py-2 rounded-lg border border-paper-line hover:border-ink-faint font-medium text-ink">Solve BSCS-7</a>
+            </div>
+        </article>
+
+        <article class="bg-paper-card border border-paper-line rounded-xl p-5 flex flex-col">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-paper text-ink-soft font-medium">Custom · Personal</span>
+                <span class="font-mono text-xs text-ink-faint">5 activities</span>
+            </div>
+            <h3 class="font-semibold text-base mt-3">{{ samples['personal'][0] }}</h3>
+            <p class="text-sm text-ink-soft mt-1.5 leading-relaxed flex-1">
+                Gym sessions, piano lessons, physio, language class, and groceries with multi-day options and competing time slots.
+            </p>
+            <div class="mt-4 pt-3 border-t border-paper-line flex flex-wrap gap-2 text-sm">
+                <a href="{{ url_for('demo_sample', key='personal') }}" class="flex-1 text-center bg-ink text-white px-3 py-2 rounded-lg font-medium hover:bg-ink-soft">Solve demo</a>
+                <form method="post" action="{{ url_for('new_plan') }}" {% if has_session %}onsubmit="return confirm('Load this sample? It replaces the plan you have open.')"{% endif %}>
+                    <button type="submit" name="sample" value="personal" class="px-3 py-2 rounded-lg border border-paper-line hover:border-ink-faint font-medium text-ink">Edit rows</button>
+                </form>
+            </div>
+        </article>
+
+        <article class="bg-paper-card border border-paper-line rounded-xl p-5 flex flex-col">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-paper text-ink-soft font-medium">Custom · Team</span>
+                <span class="font-mono text-xs text-ink-faint">4 staff · 9 shifts</span>
+            </div>
+            <h3 class="font-semibold text-base mt-3">{{ samples['volunteers'][0] }}</h3>
+            <p class="text-sm text-ink-soft mt-1.5 leading-relaxed flex-1">
+                Assign lunch and dinner shifts across four volunteers without overlapping anyone in the kitchen.
+            </p>
+            <div class="mt-4 pt-3 border-t border-paper-line flex flex-wrap gap-2 text-sm">
+                <a href="{{ url_for('demo_sample', key='volunteers') }}" class="flex-1 text-center bg-ink text-white px-3 py-2 rounded-lg font-medium hover:bg-ink-soft">Solve demo</a>
+                <form method="post" action="{{ url_for('new_plan') }}" {% if has_session %}onsubmit="return confirm('Load this sample? It replaces the plan you have open.')"{% endif %}>
+                    <button type="submit" name="sample" value="volunteers" class="px-3 py-2 rounded-lg border border-paper-line hover:border-ink-faint font-medium text-ink">Edit rows</button>
+                </form>
+            </div>
+        </article>
+    </div>
 </section>
 
 <section class="max-w-5xl mx-auto px-4 sm:px-6">
@@ -50,7 +104,7 @@
         <li class="bg-paper-card border border-paper-line rounded-xl p-5">
             <span class="font-mono text-xs text-ink-faint">03</span>
             <h3 class="font-semibold mt-1">Compare and export</h3>
-            <p class="text-sm text-ink-soft mt-1.5 leading-relaxed">Browse the ranked timetables, filter by number of days, and add the one you like to your calendar.</p>
+            <p class="text-sm text-ink-soft mt-1.5 leading-relaxed">Browse up to 500 ranked clash-free timetables, filter by number of days, and export straight to .ics or CSV.</p>
         </li>
     </ol>
     <p class="mt-6 text-sm text-ink-soft leading-relaxed max-w-3xl">
